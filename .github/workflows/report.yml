@@ -1,0 +1,35 @@
+name: ATL District report
+
+on:
+  schedule:
+    # 13:00 UTC = 8:00 AM US Eastern (EST). Shifts to 9:00 AM during daylight saving.
+    - cron: "0 13 * * 1,4"
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scrape and email report
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          TO_EMAIL: ${{ secrets.TO_EMAIL }}
+        run: python report.py
+
+      - name: Upload report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report
+          path: report.md
+          if-no-files-found: ignore

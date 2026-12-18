@@ -17,6 +17,7 @@ import re
 import smtplib
 import sys
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from email.message import EmailMessage
@@ -34,6 +35,15 @@ HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 MAX_WORKERS = 8
+
+# Venue listing pages embed their full event calendar; used as a second
+# source to catch events not yet in the sitemap.
+VENUE_IDS = [2770, 2774, 1500, 102, 2756, 2838, 104, 1490]
+
+
+def normalize_event_path(path):
+    path = re.sub(r"^/?event/", "", urllib.parse.unquote(path).strip("/").lower())
+    return path
 
 
 def fetch(url, retries=3):
@@ -163,6 +173,17 @@ def scrape_event(url):
 
 def scrape_events(today):
     urls = sitemap_urls("event")
+    known = {normalize_event_path(u.split("/event/", 1)[1]) for u in urls}
+    extra = set()
+    for vid in VENUE_IDS:
+        try:
+            html = fetch(f"{BASE}/listing/x/{vid}/")
+        except RuntimeError:
+            continue
+        for path in re.findall(r'"url":"(/event/[^"]+?)"', html):
+            if normalize_event_path(path) not in known:
+                extra.add(BASE + path)
+    urls = sorted(set(urls) | extra)
     events, errors = [], []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         futures = [pool.submit(scrape_event, u) for u in urls]
